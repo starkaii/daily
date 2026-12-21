@@ -252,6 +252,23 @@ export function generateWeekTypes(restDays = 0, fixed = []) {
   return out;
 }
 
+// A few extra exercises that fit a day type, for adding to a workout.
+// Spreads the picks over different movement types first, then fills up.
+export function suggestFor(type, settings, excludeIds = [], n = 5) {
+  const info = DAY_TYPES[type]?.patterns ? DAY_TYPES[type] : DAY_TYPES.full;
+  const equipment = gearOf(settings);
+  const patterns = [...new Set(info.patterns)];
+  if (type === 'full' || !DAY_TYPES[type]?.patterns) patterns.push('cardio');
+  const skip = new Set(excludeIds);
+  const pool = EXERCISES.filter((e) => patterns.includes(e.p) && canUse(e, equipment) && !skip.has(e.id))
+    .sort(() => Math.random() - 0.5);
+  const out = [];
+  const usedP = new Set();
+  for (const e of pool) if (out.length < n && !usedP.has(e.p)) { out.push(e); usedP.add(e.p); }
+  for (const e of pool) if (out.length < n && !out.includes(e)) out.push(e);
+  return out.map((ex) => makeEntry(ex, 9, settings.goal));
+}
+
 export const MUSCLE_ORDER = ['Chest', 'Shoulders', 'Back', 'Legs', 'Glutes', 'Hamstrings', 'Quads', 'Back & Legs', 'Calves', 'Core', 'Biceps', 'Triceps', 'Conditioning'];
 
 export function alternatives(exId, equipment = ALL_GEAR) {

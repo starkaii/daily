@@ -2,7 +2,7 @@
 // exercise demos, and a workout timer.
 import { state, save, uid, dateKey, addDays, keyToDate, weightUnit, MAIN_GOALS, mainGoal } from './store.js';
 import { app, h, icon, pageHead, chips, sheet, toast, field, empty, prettyDate, ring } from './ui.js';
-import { byId, generateDay, generateWeekTypes, estimateMinutes, alternatives, videoURL, GOALS, GEAR, GEAR_INFO, ALL_GEAR, gearOf, needsLabel, DAY_TYPES, TRAIN_TYPES, EXERCISES, MUSCLE_ORDER } from './exercises.js';
+import { byId, generateDay, generateWeekTypes, estimateMinutes, alternatives, videoURL, GOALS, GEAR, GEAR_INFO, ALL_GEAR, gearOf, needsLabel, DAY_TYPES, TRAIN_TYPES, EXERCISES, MUSCLE_ORDER, suggestFor } from './exercises.js';
 import { demo, demoCard, unlockAudio, beep } from './demo.js';
 import { scanEquipment, loadModel, photoButtons, scanPreview } from './scanner.js';
 import { RANKS, XP, xpForLevel, rankInfo, awardWorkout, checkMissedDays, xpLog } from './rank.js';
@@ -217,6 +217,39 @@ function pickExercise(title, onPick) {
       onclick: (ev) => { onPick(e); ev.target.closest('.sheet-backdrop').click(); },
     }, h('div', { class: 'grow' }, h('div', { class: 'title' }, e.name), h('div', { class: 'meta' }, needsLabel(e)))))),
   ]));
+}
+
+// Pick 1 of 5 exercises that fit the day's type. "Show 5 different" rerolls,
+// and "See every exercise" falls back to the full list.
+function pickFive(type, list, onPick) {
+  const info = DAY_TYPES[type]?.patterns ? DAY_TYPES[type] : DAY_TYPES.full;
+  let seen = [];
+  sheet('Add a workout', (close, refill) => {
+    const taken = list.map((e) => e.exId);
+    let picks = suggestFor(type, W().plan?.settings || workoutDefaults(), [...taken, ...seen]);
+    if (!picks.length && seen.length) { seen = []; picks = suggestFor(type, W().plan?.settings || workoutDefaults(), taken); }
+    seen.push(...picks.map((p) => p.exId));
+    return [
+      h('p', { class: 'muted small', style: { marginBottom: '12px' } }, `5 picks for ${info.emoji} ${info.label} day. Tap one to add it.`),
+      picks.length
+        ? h('div', { class: 'ex-list pick-five' }, picks.map((entry) => {
+          const ex = byId(entry.exId);
+          return h('div', { class: 'ex-row' },
+            h('button', { class: 'mini-demo', type: 'button', 'aria-label': `How to do ${ex.name}`, onclick: () => exerciseSheet(entry) }, demo(ex.a, ex.w, 56, { muscle: ex.m, pattern: ex.p })),
+            h('button', { class: 'grow pick-main', type: 'button', onclick: () => { onPick(entry); close(); toast(`Added ${ex.name}`); } },
+              h('span', { class: 'ex-name' }, ex.name),
+              h('span', { class: 'ex-meta' }, `${entry.sets} × ${entry.reps} · ${ex.m}`)),
+            h('button', { class: 'icon-btn workout', type: 'button', 'aria-label': `Add ${ex.name}`, onclick: () => { onPick(entry); close(); toast(`Added ${ex.name}`); } }, icon('plus', 18)));
+        }))
+        : h('p', { class: 'muted' }, 'No more exercises fit this day with your equipment.'),
+      h('div', { class: 'btn-row', style: { marginTop: '12px' } },
+        h('button', { class: 'btn ghost', type: 'button', onclick: refill }, icon('shuffle', 18), 'Show 5 different'),
+        h('button', {
+          class: 'btn ghost', type: 'button',
+          onclick: () => { close(); pickExercise('Every exercise', (ex) => onPick({ exId: ex.id, sets: 3, reps: ex.timed ? '30-45 sec' : '10-12' })); },
+        }, 'See every exercise')),
+    ];
+  });
 }
 
 // ---------- Equipment + scanner ----------
@@ -531,14 +564,35 @@ function renderSession(root) {
         e.sets.length > 1 && h('button', { class: 'btn ghost small', type: 'button', onclick: () => { e.sets.pop(); save(); app.render(); } }, 'Remove set'))));
   });
 
-  root.append(
-    h('button', {
+  const addToSession = () => pickFive(s.type, s.exercises, (entry) => {
+    const last = lastSetsFor(entry.exId);
+    s.exercises.push({
+      exId: entry.exId,
+      target: `${entry.sets} × ${entry.reps}`,
+      sets: Array.from({ length: entry.sets }, (_, i) => ({ weight: last[i]?.weight ?? last[last.length - 1]?.weight ?? '', reps: last[i]?.reps ?? '', done: false })),
+    });
+    save(); app.render();
+    requestAnimationFrame(() => [...document.querySelectorAll('.ex-block')].pop()?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  });
+
+  if (total && doneCount === total) {
+    root.append(h('div', { class: 'card all-done' },
+      h('div', { class: 'row', style: { gap: '12px' } },
+        h('span', { style: { fontSize: '32px' } }, '💪'),
+        h('div', { class: 'grow' },
+          h('h3', {}, 'All sets done!'),
+          h('p', { class: 'small muted' }, 'Got more in you? Add another workout, or tap Finish.'))),
+      h('div', { class: 'btn-row', style: { marginTop: '12px' } },
+        h('button', { class: 'btn workout', type: 'button', onclick: addToSession }, icon('plus', 18), 'Add a workout'),
+        h('button', { class: 'btn ghost', type: 'button', onclick: finishWorkout }, 'Finish'))));
+  } else {
+    root.append(h('button', {
       class: 'btn workout soft block', type: 'button', style: { marginBottom: '12px' },
-      onclick: () => pickExercise('Add exercise', (ex) => {
-        s.exercises.push({ exId: ex.id, target: '3 × 10', sets: Array.from({ length: 3 }, () => ({ weight: '', reps: '', done: false })) });
-        save(); app.render();
-      }),
-    }, icon('plus', 18), 'Add exercise'),
+      onclick: addToSession,
+    }, icon('plus', 18), 'Add a workout'));
+  }
+
+  root.append(
     h('button', {
       class: 'btn danger block', type: 'button',
       onclick: () => { if (confirm('Cancel this workout? Nothing will be saved.')) { W().session = null; stopRest(); save(); app.render(); } },
@@ -653,7 +707,7 @@ function render(root) {
         }, icon('shuffle', 16), 'New exercises'),
         h('button', {
           class: 'btn ghost small', type: 'button',
-          onclick: () => pickExercise('Add exercise', (ex) => { day.exercises.push({ exId: ex.id, sets: 3, reps: ex.timed ? '30-45 sec' : '10-12' }); save(); app.render(); }),
+          onclick: () => pickFive(day.type, day.exercises, (entry) => { day.exercises.push(entry); save(); app.render(); }),
         }, icon('plus', 16), 'Add')),
       h('p', { class: 'small muted', style: { marginTop: '8px' } }, 'Tap an exercise to see how to do it.'),
     );

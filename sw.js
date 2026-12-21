@@ -1,7 +1,7 @@
 // Makes the app open with no internet.
 // It always tries the internet first, so updates you upload show up right away,
 // and falls back to the saved copy when you're offline.
-const CACHE = 'daily-v11';
+const CACHE = 'daily-v12';
 const FILES = [
   './',
   './index.html',

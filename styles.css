@@ -504,6 +504,10 @@ button.list-item:active { background: var(--card-2); }
 .ex-row .ic { color: var(--muted); }
 .ex-name { display: block; font-weight: 600; font-size: 15px; }
 .ex-meta { display: block; font-size: 13px; color: var(--muted); }
+.pick-main { border: 0; background: none; color: inherit; text-align: left; padding: 4px 0; min-width: 0; }
+.pick-five .ex-row { padding: 8px 0; }
+.card.all-done { border: 1px solid color-mix(in srgb, var(--workout) 45%, transparent); }
+.card.all-done h3 { font-size: 18px; }
 .mini-demo {
   display: inline-flex; align-items: center; justify-content: center;
   flex-shrink: 0;
